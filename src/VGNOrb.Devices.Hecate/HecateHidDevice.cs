@@ -341,6 +341,8 @@ public sealed class HecateHidDevice : IDevice
     {
         var sawStatusFrame = false;
         var openedAny = false;
+        var sawSuccessfulExchange = false;
+        Exception? lastTransportError = null;
 
         for (var offset = 0; offset < _candidates.Count; offset++)
         {
@@ -357,9 +359,28 @@ public sealed class HecateHidDevice : IDevice
                 ? HecateJlProtocol.BuildStatusRequest(_outputReportLength, id)
                 : HecateHidUsbProtocol.BuildBatteryRequest();
 
-            cancellationToken.ThrowIfCancellationRequested();
-            stream.Write(request);
-            var reply = ReadReply(stream, cancellationToken);
+            byte[]? reply;
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                stream.Write(request);
+                reply = ReadReply(stream, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Only one collection of the composite device carries the command
+                // channel; writing to another one fails with ERROR_INVALID_FUNCTION
+                // instead of timing out. That is a dead fallback candidate, not a
+                // transport fault, so keep trying the remaining candidates.
+                lastTransportError = ex;
+                continue;
+            }
+
+            sawSuccessfulExchange = true;
             if (reply is null)
             {
                 continue;
@@ -388,7 +409,20 @@ public sealed class HecateHidDevice : IDevice
             {
                 // 0x08 0x0A is the "battery changed" push frame; the actual battery
                 // reply follows it.
-                reply17 = ReadReply(stream, cancellationToken);
+                try
+                {
+                    reply17 = ReadReply(stream, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    lastTransportError = ex;
+                    continue;
+                }
+
                 if (reply17 is null)
                 {
                     continue;
@@ -405,6 +439,11 @@ public sealed class HecateHidDevice : IDevice
         if (!openedAny)
         {
             throw new IOException("无法打开 HECATE HID 设备；设备可能已被移除或被其他程序独占。");
+        }
+
+        if (!sawSuccessfulExchange && lastTransportError is not null)
+        {
+            throw new IOException("HECATE HID 设备读写失败。", lastTransportError);
         }
 
         return new QueryOutcome(null, sawStatusFrame);
