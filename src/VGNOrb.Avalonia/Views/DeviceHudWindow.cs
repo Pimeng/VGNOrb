@@ -27,6 +27,7 @@ public sealed class DeviceHudWindow : Window
     private readonly Canvas _singleCanvas;
     private readonly Canvas _dualCanvas;
     private readonly Grid _emptyState;
+    private readonly TextBlock _emptyLabel;
     private readonly DeviceRow _singleRow;
     private readonly DeviceRow _dualPrimaryRow;
     private readonly DeviceRow _dualSecondaryRow;
@@ -82,22 +83,20 @@ public sealed class DeviceHudWindow : Window
         _dualCanvas.Children.Add(_dualPrimaryRow);
         _dualCanvas.Children.Add(_dualSecondaryRow);
 
+        _emptyLabel = new TextBlock
+        {
+            Text = "NO DEVICE",
+            Foreground = new SolidColorBrush(Color.Parse("#687868")),
+            FontFamily = new FontFamily("GeosansLight, Segoe UI"),
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         _emptyState = new Grid
         {
             Width = 300,
             Height = 100,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = "NO DEVICE",
-                    Foreground = new SolidColorBrush(Color.Parse("#687868")),
-                    FontFamily = new FontFamily("GeosansLight, Segoe UI"),
-                    FontSize = 12,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
-            }
+            Children = { _emptyLabel }
         };
 
         _contentScale = new ScaleTransform(CollapsedContentScale, CollapsedContentScale);
@@ -135,7 +134,6 @@ public sealed class DeviceHudWindow : Window
         Closed += (_, _) => StopAnimation();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Devices.CollectionChanged += OnDevicesCollectionChanged;
         UpdateContent();
     }
 
@@ -255,7 +253,8 @@ public sealed class DeviceHudWindow : Window
 
         _singleCanvas.IsVisible = _viewModel.IsSingleDevice;
         _dualCanvas.IsVisible = _viewModel.IsDualDevice;
-        _emptyState.IsVisible = !_viewModel.HasDevices;
+        _emptyState.IsVisible = !_viewModel.HasHudDevices;
+        _emptyLabel.Text = _viewModel.Devices.Count == 0 ? "NO DEVICE" : "NO HUD DEVICE";
 
         if (!_isAnimating && IsVisible)
         {
@@ -539,13 +538,6 @@ public sealed class DeviceHudWindow : Window
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        UpdateContent();
-    }
-
-    private void OnDevicesCollectionChanged(
-        object? sender,
-        System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
         UpdateContent();
     }

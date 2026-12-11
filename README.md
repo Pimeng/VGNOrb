@@ -32,7 +32,8 @@ VGN Orb 是一个常驻系统托盘的 Windows 小工具。鼠标移动到屏幕
 ## Features
 
 - **Corner-docking hover HUD**：可停靠主屏四个角落，20 × 20 热区随位置移动，鼠标进入后弹出，移出后自动收回。
-- **Single / dual device cards**：单设备 300 × 100，双设备 300 × 200，最多显示 2 台。
+- **All devices in the tray, two on the HUD**：托盘右键菜单列出全部已发现的设备；HUD 只显示自选的 0–2 台（单设备 300 × 100，双设备 300 × 200）。
+- **Pick HUD devices from the tray**：点击托盘里的设备即可把它加入/移出 HUD（最多 2 台；选第三台会替换第二个位置），选择写入配置文件，重启后保持。
 - **Dynamic Island-style motion**：小胶囊弹性展开成卡片，内容延迟淡入；收回时反向收起。
 - **Click-through overlay**：HUD 和热区都点击穿透，不抢焦点、不挡操作。
 - **Real HID battery reads**：基于 HidSharp 直接读取鼠标、键盘和 HECATE 耳机的 HID 报告。
@@ -141,7 +142,7 @@ GitHub Release 的资产名使用 ASCII，避免中文字符在 upload API 中�
 | --- | --- |
 | 鼠标移到 HUD 所在角落 | 展开设备 HUD |
 | 鼠标移出热区和 HUD | 350ms 后收回 |
-| 托盘右键 → 设备 (N/2) | 查看当前设备 |
+| 托盘右键 → 设备 | 查看全部设备；点击设备切换是否显示在 HUD（最多 2 台） |
 | 托盘右键 → 刷新全部电量 | 刷新所有已连接设备 |
 | 托盘右键 → 重新发现并连接 | 重新发现设备并重建连接 |
 | 托盘右键 → 断开全部设备 | 释放全部设备 |
@@ -162,7 +163,11 @@ HUD 本身点击穿透；设备操作从托盘菜单完成。
       "autoConnectDevice": true,
       "preferHardware": true,
       "pollIntervalMilliseconds": 5000,
-      "hudCorner": "TopRight"
+      "hudCorner": "TopRight",
+      "hudDeviceIds": [
+        "vgn-hid:\\?\hid#vid_3554&pid_fb50&mi_01&col05#...",
+        "hecate:\\?\hid#vid_35bb&pid_a226&mi_03&col03#..."
+      ]
     }
 
 | 配置项 | 默认值 | 说明 |
@@ -172,6 +177,7 @@ HUD 本身点击穿透；设备操作从托盘菜单完成。
 | preferHardware | true | 优先真实设备；没有时回退模拟设备 |
 | pollIntervalMilliseconds | 5000 | 轮询间隔，限制在 1000–60000 毫秒 |
 | hudCorner | TopRight | HUD 停靠角落：TopRight / TopLeft / BottomRight / BottomLeft |
+| hudDeviceIds | 自动选择 | HUD 显示的设备 ID（按顺序，最多 2 个）。缺省表示自动取前两台发现的设备；空数组表示用户显式取消全部 HUD 设备 |
 
 ## Architecture
 
@@ -193,7 +199,7 @@ HUD 本身点击穿透；设备操作从托盘菜单完成。
     │  └─ VGNOrb.Avalonia/             # Avalonia 12 组合根
     │     ├─ App.cs / AppHost.cs       # 生命周期、配置和自动连接
     │     ├─ ViewModels/
-    │     │  ├─ OrbViewModel.cs        # 最多 2 台设备编排
+    │     │  ├─ OrbViewModel.cs        # 全部设备发现 + HUD 自选设备（最多 2 台）
     │     │  └─ DeviceTileViewModel.cs # 单设备状态与轮询
     │     ├─ Views/
     │     │  ├─ DeviceHudWindow.cs     # 300x100 / 300x200 HUD 和动画
@@ -210,11 +216,11 @@ HUD 本身点击穿透；设备操作从托盘菜单完成。
 
 工作流：
 
-1. 三个发现源（HECATE 耳机 / 鼠标 / 键盘）收集受支持设备。
-2. 按设备 ID 去重，最多保留 2 台。
-3. 每台设备拥有独立的 DevicePollingService。
+1. 三个发现源（HECATE 耳机 / 鼠标 / 键盘）收集受支持设备，全部按设备 ID 去重建行。
+2. 每台设备拥有独立的 DevicePollingService；托盘列出全部设备。
+3. 托盘点击设备切换 `hudDeviceIds`（最多 2 台），HUD 只绑定该有序子集。
 4. 设备状态推送到 DeviceTileViewModel，由 OrbViewModel 汇总。
-5. DeviceHudController 根据 20 × 20 热区和当前设备数控制 HUD。
+5. DeviceHudController 根据 20 × 20 热区和 HUD 设备数控制 HUD。
 
 ## Tech stack
 
@@ -246,7 +252,7 @@ Avalonia 版本支持 Native AOT，发布命令：
 
     dotnet test tests/VGNOrb.Core.Tests/VGNOrb.Core.Tests.csproj -c Release
 
-当前 **129** 个测试，覆盖：
+当前 **135** 个测试，覆盖：
 
 - F1 SE 鼠标真机抓包：在线、电量、固件、校验和。
 - V98Pro V4 键盘真机抓包：电量、固件、校验和。
@@ -258,7 +264,7 @@ Avalonia 版本支持 Native AOT，发布命令：
 
 ## Limitations
 
-- 最多同时展示 2 台设备。
+- HUD 最多同时展示 2 台设备；托盘列表不受此限制。
 - 只实现读取；没有独立验证的设备写入能力。
 - 当前只验证了 F1 SE、V98Pro V4 和 HECATE G3 MAX 无线版的实机连接。
 - HECATE 家族仅实现电量与充电状态读取；充电仓电量、TWS 双耳电量以及多数家族机型的命令集合映射尚未实物验证。

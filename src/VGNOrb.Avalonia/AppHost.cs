@@ -73,7 +73,8 @@ public sealed class AppHost : IDisposable
                 _settings.PollIntervalMilliseconds,
                 Dispatcher.UIThread,
                 batteryLevelCache,
-                _deviceChanges);
+                _deviceChanges,
+                _settings.HudDeviceIds);
             _viewModel.AlwaysOnTop = _settings.AlwaysOnTop;
             _viewModel.VerticalSync = _settings.VerticalSync;
             _viewModel.HudCorner = _settings.HudCorner;
@@ -133,6 +134,11 @@ public sealed class AppHost : IDisposable
             _settings = _settings with { HudCorner = _viewModel.HudCorner };
             _ = SaveSettingsSafeAsync();
         }
+        else if (e.PropertyName == nameof(OrbViewModel.HudDeviceIds))
+        {
+            _settings = _settings with { HudDeviceIds = _viewModel.HudDeviceIds.ToArray() };
+            _ = SaveSettingsSafeAsync();
+        }
     }
 
     private async Task SaveSettingsSafeAsync()
@@ -162,7 +168,8 @@ public sealed class AppHost : IDisposable
             {
                 AlwaysOnTop = _viewModel.AlwaysOnTop,
                 VerticalSync = _viewModel.VerticalSync,
-                HudCorner = _viewModel.HudCorner
+                HudCorner = _viewModel.HudCorner,
+                HudDeviceIds = _viewModel.HudDeviceIds.ToArray()
             };
         }
 

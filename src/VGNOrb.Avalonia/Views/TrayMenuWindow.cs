@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -30,6 +31,8 @@ public sealed class TrayMenuWindow : Window
     private const double ShadowBottom = 14;
     private const double ScreenEdgeMargin = 8;
     private const double IconColumnWidth = 18;
+    private const double HudCheckColumnWidth = 18;
+    private const double DeviceListMaxHeight = 170;
     private const double MenuItemHeight = 30;
 
     private static readonly FontFamily FluentFont = new("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
@@ -92,8 +95,10 @@ public sealed class TrayMenuWindow : Window
     private readonly DispatcherTimer _submenuOpenTimer;
     private readonly DispatcherTimer _submenuCloseTimer;
 
+    private readonly List<(DeviceTileViewModel Device, Control CheckIcon)> _deviceRows = [];
     private Border? _cornerRow;
     private TraySubmenuWindow? _submenu;
+    private TextBlock? _hudCountText;
     private bool _isClosing;
 
     public TrayMenuWindow(OrbViewModel viewModel, Action exit)
@@ -276,7 +281,7 @@ public sealed class TrayMenuWindow : Window
         var panel = new StackPanel
         {
             Orientation = Orientation.Vertical,
-            Spacing = 5
+            Spacing = 2
         };
 
         var header = new Grid
@@ -286,7 +291,9 @@ public sealed class TrayMenuWindow : Window
 
         var title = new TextBlock
         {
-            Text = _viewModel.Devices.Count == 0 ? "未连接设备" : "已连接设备",
+            Text = _viewModel.Devices.Count == 0
+                ? "未发现设备"
+                : $"已连接 {_viewModel.ConnectedDeviceCount}/{_viewModel.Devices.Count}",
             FontFamily = FluentFont,
             FontSize = 11,
             Foreground = SecondaryTextBrush,
@@ -295,26 +302,54 @@ public sealed class TrayMenuWindow : Window
         Grid.SetColumn(title, 0);
         header.Children.Add(title);
 
-        if (_viewModel.Devices.Count > 0)
+        _hudCountText = new TextBlock
         {
-            var count = new TextBlock
-            {
-                Text = $"{_viewModel.ConnectedDeviceCount}/{_viewModel.Devices.Count}",
-                FontFamily = FluentFont,
-                FontSize = 11,
-                Foreground = SubtleCaptionBrush,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(count, 1);
-            header.Children.Add(count);
-        }
+            Text = _viewModel.HudCountText,
+            FontFamily = FluentFont,
+            FontSize = 11,
+            Foreground = SubtleCaptionBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(_hudCountText, 1);
+        header.Children.Add(_hudCountText);
 
         panel.Children.Add(header);
 
-        foreach (var device in _viewModel.Devices)
+        if (_viewModel.Devices.Count == 0)
         {
-            panel.Children.Add(BuildDeviceStatusRow(device));
+            panel.Children.Add(new TextBlock
+            {
+                Text = "未发现可用设备",
+                FontFamily = FluentFont,
+                FontSize = 12,
+                Foreground = SubtleCaptionBrush,
+                Margin = new Thickness(6, 4, 0, 2)
+            });
         }
+        else
+        {
+            foreach (var device in _viewModel.Devices)
+            {
+                panel.Children.Add(BuildDeviceStatusRow(device));
+            }
+        }
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = "点击设备切换 HUD 显示（最多 2 台）",
+            FontFamily = FluentFont,
+            FontSize = 10.5,
+            Foreground = SubtleCaptionBrush,
+            Margin = new Thickness(2, 4, 0, 1)
+        });
+
+        var scroll = new ScrollViewer
+        {
+            MaxHeight = DeviceListMaxHeight,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = panel
+        };
 
         return new Border
         {
@@ -324,15 +359,15 @@ public sealed class TrayMenuWindow : Window
             CornerRadius = new CornerRadius(6),
             Margin = new Thickness(2, 2, 2, 6),
             Padding = new Thickness(8, 7, 8, 7),
-            Child = panel
+            Child = scroll
         };
     }
 
-    private static Grid BuildDeviceStatusRow(DeviceTileViewModel device)
+    private Border BuildDeviceStatusRow(DeviceTileViewModel device)
     {
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions($"{IconColumnWidth},*,Auto")
+            ColumnDefinitions = new ColumnDefinitions($"{IconColumnWidth},*,Auto,{HudCheckColumnWidth}")
         };
 
         var iconGeometry = device.Kind switch
@@ -356,7 +391,7 @@ public sealed class TrayMenuWindow : Window
             Foreground = DeviceNameBrush,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(8, 0, 12, 0)
+            Margin = new Thickness(8, 0, 8, 0)
         };
         Grid.SetColumn(nameText, 1);
         grid.Children.Add(nameText);
@@ -365,7 +400,8 @@ public sealed class TrayMenuWindow : Window
         {
             Orientation = Orientation.Horizontal,
             Spacing = 3,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
         };
 
         if (device.IsCharging)
@@ -386,12 +422,40 @@ public sealed class TrayMenuWindow : Window
         Grid.SetColumn(batteryPanel, 2);
         grid.Children.Add(batteryPanel);
 
-        return grid;
+        var checkIcon = CreateVectorIcon(CheckmarkGeometry, PrimaryTextBrush, 12, strokeThickness: 1.6);
+        checkIcon.IsVisible = _viewModel.IsHudSelected(device);
+        checkIcon.Margin = new Thickness(0, 0, 1, 0);
+        Grid.SetColumn(checkIcon, 3);
+        grid.Children.Add(checkIcon);
+        _deviceRows.Add((device, checkIcon));
+
+        return CreateInteractiveRow(grid, true, () =>
+        {
+            _viewModel.ToggleHudDevice(device);
+            RefreshHudSelectionIndicators();
+        });
+    }
+
+    /// <summary>
+    /// Updates the per-row checkmarks and the "HUD n/2" caption without closing the
+    /// menu, so two devices can be pinned with two clicks.
+    /// </summary>
+    private void RefreshHudSelectionIndicators()
+    {
+        foreach (var (device, checkIcon) in _deviceRows)
+        {
+            checkIcon.IsVisible = _viewModel.IsHudSelected(device);
+        }
+
+        if (_hudCountText is not null)
+        {
+            _hudCountText.Text = _viewModel.HudCountText;
+        }
     }
 
     private static IBrush GetBatteryBrush(DeviceTileViewModel device)
     {
-        if (!device.IsConnected)
+        if (!device.IsConnected || !device.HasBatteryReading)
         {
             return SubtleCaptionBrush;
         }

@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -47,7 +46,6 @@ public sealed class DeviceHudController : IDisposable
         };
         _pollTimer.Tick += OnPollTimerTick;
 
-        _viewModel.Devices.CollectionChanged += OnDevicesCollectionChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _hud.Height = _hud.WindowHeight;
     }
@@ -78,7 +76,6 @@ public sealed class DeviceHudController : IDisposable
         _disposed = true;
         _pollTimer.Stop();
         _pollTimer.Tick -= OnPollTimerTick;
-        _viewModel.Devices.CollectionChanged -= OnDevicesCollectionChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _hud.StopAnimation();
         _hud.Close();
@@ -98,6 +95,13 @@ public sealed class DeviceHudController : IDisposable
             case nameof(OrbViewModel.HudCorner):
                 ApplyHudCorner();
                 break;
+            case nameof(OrbViewModel.HudHeight):
+                // The selected HUD devices changed between one and two rows, so the
+                // overlay window has to grow/shrink and be re-anchored to the corner.
+                _hud.RefreshWindowHeight();
+                _hud.UpdateContent();
+                PositionWindows();
+                break;
         }
     }
 
@@ -106,13 +110,6 @@ public sealed class DeviceHudController : IDisposable
         var corner = _viewModel.HudCorner;
         _hud.ApplyCorner(corner);
         _hotCorner.ApplyCorner(corner);
-        PositionWindows();
-    }
-
-    private void OnDevicesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        _hud.RefreshWindowHeight();
-        _hud.UpdateContent();
         PositionWindows();
     }
 

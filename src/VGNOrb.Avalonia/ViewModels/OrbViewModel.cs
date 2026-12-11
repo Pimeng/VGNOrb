@@ -9,12 +9,13 @@ using VGNOrb.Core.Devices;
 namespace VGNOrb.Avalonia.ViewModels;
 
 /// <summary>
-/// Owns the multi-device session: discovery, up to two independent device rows,
-/// reconnect/refresh-all commands, and the overall tray status.
+/// Owns the multi-device session: discovery of every supported device, one tile per
+/// device, the ordered subset pinned to the HUD (at most two), reconnect/refresh-all
+/// commands and the overall tray status.
 /// </summary>
 public partial class OrbViewModel : ObservableObject, IAsyncDisposable
 {
-    public const int MaxDevices = 2;
+    public const int MaxHudDevices = AppSettings.MaxHudDevices;
 
     // Plugging in a cable or receiver raises several arrival/removal
     // notifications while Windows enumerates the HID collections, so discovery
@@ -28,6 +29,8 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
     private readonly int _pollIntervalMilliseconds;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly CancellationTokenSource _lifetimeCancellation = new();
+    private readonly List<string> _hudSelection;
+    private bool _hasPersistedHudSelection;
     private int _disposed;
     private int _deviceChangeGeneration;
 
@@ -36,12 +39,34 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
         int pollIntervalMilliseconds,
         Dispatcher dispatcher,
         BatteryLevelCacheStore? batteryLevelCache = null,
-        IDeviceChangeNotifier? deviceChanges = null)
+        IDeviceChangeNotifier? deviceChanges = null,
+        IReadOnlyList<string>? hudDeviceIds = null)
     {
         _discovery = discovery ?? throw new ArgumentNullException(nameof(discovery));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _batteryLevelCache = batteryLevelCache;
         _pollIntervalMilliseconds = pollIntervalMilliseconds;
+
+        if (hudDeviceIds is null)
+        {
+            _hudSelection = [];
+        }
+        else
+        {
+            _hudSelection = [];
+            _hasPersistedHudSelection = true;
+            foreach (var deviceId in hudDeviceIds)
+            {
+                if (string.IsNullOrWhiteSpace(deviceId)
+                    || _hudSelection.Contains(deviceId.Trim(), StringComparer.Ordinal)
+                    || _hudSelection.Count == MaxHudDevices)
+                {
+                    continue;
+                }
+
+                _hudSelection.Add(deviceId.Trim());
+            }
+        }
 
         Devices.CollectionChanged += OnDevicesCollectionChanged;
 
@@ -52,7 +77,11 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>Every discovered device; the tray menu lists all of them.</summary>
     public ObservableCollection<DeviceTileViewModel> Devices { get; } = [];
+
+    /// <summary>Devices pinned to the HUD, in selection order (0-2 entries).</summary>
+    public ObservableCollection<DeviceTileViewModel> HudDevices { get; } = [];
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ReconnectAllCommand))]
@@ -72,21 +101,26 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     private string _statusText = "准备就绪";
 
-    public DeviceTileViewModel? PrimaryDevice => Devices.Count > 0 ? Devices[0] : null;
+    public DeviceTileViewModel? PrimaryDevice => HudDevices.Count > 0 ? HudDevices[0] : null;
 
-    public DeviceTileViewModel? SecondaryDevice => Devices.Count > 1 ? Devices[1] : null;
+    public DeviceTileViewModel? SecondaryDevice => HudDevices.Count > 1 ? HudDevices[1] : null;
 
-    public bool HasDevices => Devices.Count > 0;
+    public bool HasHudDevices => HudDevices.Count > 0;
 
-    public bool IsSingleDevice => Devices.Count == 1;
+    public bool IsSingleDevice => HudDevices.Count == 1;
 
-    public bool IsDualDevice => Devices.Count >= 2;
+    public bool IsDualDevice => HudDevices.Count >= 2;
 
     public double HudHeight => IsDualDevice ? 200 : 100;
 
+    public int HudDeviceCount => HudDevices.Count;
+
+    public string HudCountText => $"HUD {HudDevices.Count}/{MaxHudDevices}";
+
     public int ConnectedDeviceCount => Devices.Count(device => device.IsConnected);
 
-    public string DeviceCountText => $"{Devices.Count}/{MaxDevices}";
+    /// <summary>Ordered device ids pinned to the HUD; persisted in the settings file.</summary>
+    public IReadOnlyList<string> HudDeviceIds => _hudSelection.ToArray();
 
     public string TraySummary => Devices.Count == 0
         ? "未连接设备"
@@ -107,12 +141,12 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
             var descriptors = discovered
                 .Where(descriptor => !string.IsNullOrWhiteSpace(descriptor.Id))
                 .DistinctBy(descriptor => descriptor.Id, StringComparer.Ordinal)
-                .Take(MaxDevices)
                 .ToArray();
 
             if (descriptors.Length == 0)
             {
                 StatusText = "未发现可用设备";
+                ReconcileHudSelection();
                 return;
             }
 
@@ -131,6 +165,7 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
                 await ConnectTileAsync(tile, _lifetimeCancellation.Token);
             }
 
+            ReconcileHudSelection();
             UpdateSummary();
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
@@ -317,11 +352,6 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
             var added = new List<DeviceTileViewModel>();
             foreach (var descriptor in descriptors)
             {
-                if (Devices.Count >= MaxDevices)
-                {
-                    break;
-                }
-
                 if (Devices.Any(tile => string.Equals(tile.Id, descriptor.Id, StringComparison.Ordinal)))
                 {
                     continue;
@@ -343,6 +373,7 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
 
             if (changed || added.Count > 0)
             {
+                ReconcileHudSelection();
                 UpdateSummary();
             }
         }
@@ -407,6 +438,7 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
             await tile.DisposeAsync();
         }
 
+        ReconcileHudSelection();
         NotifyCollectionStateChanged();
     }
 
@@ -415,15 +447,153 @@ public partial class OrbViewModel : ObservableObject, IAsyncDisposable
         NotifyCollectionStateChanged();
     }
 
+    /// <summary>True when the device is currently pinned to the HUD.</summary>
+    public bool IsHudSelected(DeviceTileViewModel device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return _hudSelection.Contains(device.Id, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Pins or unpins one device in the HUD. The HUD shows at most
+    /// <see cref="MaxHudDevices"/> devices: pinning a third device replaces the
+    /// secondary slot so the primary selection stays stable.
+    /// </summary>
+    public void ToggleHudDevice(DeviceTileViewModel device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (!Devices.Contains(device))
+        {
+            return;
+        }
+
+        _hasPersistedHudSelection = true;
+        var index = _hudSelection.FindIndex(id => string.Equals(id, device.Id, StringComparison.Ordinal));
+        if (index >= 0)
+        {
+            _hudSelection.RemoveAt(index);
+        }
+        else if (_hudSelection.Count < MaxHudDevices)
+        {
+            _hudSelection.Add(device.Id);
+        }
+        else
+        {
+            _hudSelection[^1] = device.Id;
+        }
+
+        RefreshHudDevices();
+        OnPropertyChanged(nameof(HudDeviceIds));
+    }
+
+    /// <summary>
+    /// Rebuilds the HUD subset after discovery. A settings file without a selection
+    /// (first run / upgrade) and a selection whose devices all disappeared both fall
+    /// back to the first discovered devices so the HUD does not stay blank
+    /// unexpectedly.
+    /// </summary>
+    private void ReconcileHudSelection()
+    {
+        if (Devices.Count == 0)
+        {
+            RefreshHudDevices();
+            return;
+        }
+
+        var presentIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var device in Devices)
+        {
+            presentIds.Add(device.Id);
+        }
+
+        var hasPresentSelection = false;
+        foreach (var deviceId in _hudSelection)
+        {
+            if (presentIds.Contains(deviceId))
+            {
+                hasPresentSelection = true;
+                break;
+            }
+        }
+
+        if (!_hasPersistedHudSelection || (_hudSelection.Count > 0 && !hasPresentSelection))
+        {
+            _hasPersistedHudSelection = true;
+            _hudSelection.Clear();
+            foreach (var device in Devices)
+            {
+                _hudSelection.Add(device.Id);
+                if (_hudSelection.Count == MaxHudDevices)
+                {
+                    break;
+                }
+            }
+
+            RefreshHudDevices();
+            OnPropertyChanged(nameof(HudDeviceIds));
+            return;
+        }
+
+        RefreshHudDevices();
+    }
+
+    private void RefreshHudDevices()
+    {
+        var selected = new List<DeviceTileViewModel>(MaxHudDevices);
+        foreach (var deviceId in _hudSelection)
+        {
+            foreach (var device in Devices)
+            {
+                if (string.Equals(device.Id, deviceId, StringComparison.Ordinal))
+                {
+                    selected.Add(device);
+                    break;
+                }
+            }
+        }
+
+        var unchanged = selected.Count == HudDevices.Count;
+        if (unchanged)
+        {
+            for (var index = 0; index < selected.Count; index++)
+            {
+                if (!ReferenceEquals(selected[index], HudDevices[index]))
+                {
+                    unchanged = false;
+                    break;
+                }
+            }
+        }
+
+        if (unchanged)
+        {
+            return;
+        }
+
+        HudDevices.Clear();
+        foreach (var device in selected)
+        {
+            HudDevices.Add(device);
+        }
+
+        OnPropertyChanged(nameof(PrimaryDevice));
+        OnPropertyChanged(nameof(SecondaryDevice));
+        OnPropertyChanged(nameof(HasHudDevices));
+        OnPropertyChanged(nameof(IsSingleDevice));
+        OnPropertyChanged(nameof(IsDualDevice));
+        OnPropertyChanged(nameof(HudHeight));
+        OnPropertyChanged(nameof(HudDeviceCount));
+        OnPropertyChanged(nameof(HudCountText));
+    }
+
     private void NotifyCollectionStateChanged()
     {
         OnPropertyChanged(nameof(PrimaryDevice));
         OnPropertyChanged(nameof(SecondaryDevice));
-        OnPropertyChanged(nameof(HasDevices));
+        OnPropertyChanged(nameof(HasHudDevices));
         OnPropertyChanged(nameof(IsSingleDevice));
         OnPropertyChanged(nameof(IsDualDevice));
         OnPropertyChanged(nameof(HudHeight));
-        OnPropertyChanged(nameof(DeviceCountText));
         OnPropertyChanged(nameof(ConnectedDeviceCount));
         OnPropertyChanged(nameof(TraySummary));
         ReconnectAllCommand.NotifyCanExecuteChanged();

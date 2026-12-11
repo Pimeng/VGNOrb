@@ -24,6 +24,7 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
     private IDevice? _device;
     private BatteryLevelSmoother? _batterySmoother;
     private int _lastPersistedBatteryLevel = -1;
+    private bool _hasBatteryReading;
     private int _disposed;
 
     public DeviceTileViewModel(
@@ -112,13 +113,20 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     private string _lastUpdatedText = "尚未读取";
 
-    public string BatteryText => IsConnected ? $"{BatteryPercent}%" : "--";
+    /// <summary>
+    /// True after at least one successful battery read. A device can be connected
+    /// while its headset / receiver link is down (HECATE) or while a wireless
+    /// device sleeps, in which case "--" is shown instead of a fake 0%.
+    /// </summary>
+    public bool HasBatteryReading => _hasBatteryReading;
+
+    public string BatteryText => IsConnected && HasBatteryReading ? $"{BatteryPercent}%" : "--";
 
     public string BatteryDetailedText
     {
         get
         {
-            if (!IsConnected)
+            if (!IsConnected || !HasBatteryReading)
             {
                 return "电量：--";
             }
@@ -327,6 +335,14 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
         BatteryVoltageMillivolts = battery.VoltageMillivolts;
         LastUpdatedText = $"更新于 {battery.ObservedAt.ToLocalTime():HH:mm:ss}";
         StatusText = BuildConnectedStatus(battery.IsCharging);
+
+        if (!_hasBatteryReading)
+        {
+            _hasBatteryReading = true;
+            OnPropertyChanged(nameof(HasBatteryReading));
+            OnPropertyChanged(nameof(BatteryText));
+            OnPropertyChanged(nameof(BatteryDetailedText));
+        }
     }
 
     // The VGN HUB web driver never shows the raw percentage: it maps voltage

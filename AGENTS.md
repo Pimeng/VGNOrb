@@ -78,7 +78,9 @@ The AOT zip is **not** a single-file executable: `VGNOrb.exe` must stay next to 
 
 ## View models and threading
 
-- `OrbViewModel` owns discovery and the two-device limit.
+- `OrbViewModel` owns discovery of every device and the ordered HUD subset
+  (`HudDevices`, at most 2). Discovery must not be capped to two devices: the tray
+  menu lists all of them and the user pins HUD devices from there.
 - `DeviceTileViewModel` owns one device's connection and polling lifecycle.
 - Use `Avalonia.Threading.Dispatcher.UIThread`; update UI state through the existing `PostToUi` path.
 - Keep `VGNOrb.Core` free of Avalonia, WPF and Windows Forms references.
@@ -93,6 +95,9 @@ The AOT zip is **not** a single-file executable: `VGNOrb.exe` must stay next to 
   `AppSettings.MaxSamplingRate` (1000 Hz). It is toggled from the tray menu and
   must survive restarts like the other display settings.
 - `hudCorner` accepts `TopRight` (default), `TopLeft`, `BottomRight` and `BottomLeft`; unknown values normalize back to `TopRight`.
+- `hudDeviceIds` is the ordered list of device ids shown in the HUD (at most 2).
+  `null`/missing means "auto-pick the first discovered devices"; an explicitly empty
+  array means the user deselected every device. Normalize caps and de-duplicates it.
 
 ## Device and protocol rules
 

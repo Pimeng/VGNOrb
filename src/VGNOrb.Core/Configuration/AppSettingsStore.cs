@@ -106,7 +106,8 @@ public sealed class AppSettingsStore
             VerticalSync = ReadBoolean(root, "verticalSync") ?? defaults.VerticalSync,
             PollIntervalMilliseconds = ReadInt32(root, "pollIntervalMilliseconds")
                 ?? defaults.PollIntervalMilliseconds,
-            HudCorner = root.TryGetProperty("hudCorner", out _) ? settings.HudCorner : defaults.HudCorner
+            HudCorner = root.TryGetProperty("hudCorner", out _) ? settings.HudCorner : defaults.HudCorner,
+            HudDeviceIds = ReadStringArray(root, "hudDeviceIds") ?? defaults.HudDeviceIds
         };
     }
 
@@ -123,6 +124,25 @@ public sealed class AppSettingsStore
             JsonValueKind.False => false,
             _ => null
         };
+    }
+
+    private static string[]? ReadStringArray(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var items = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                items.Add(item.GetString() ?? string.Empty);
+            }
+        }
+
+        return [.. items];
     }
 
     private static int? ReadInt32(JsonElement root, string name)
