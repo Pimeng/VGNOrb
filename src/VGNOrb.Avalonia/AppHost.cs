@@ -11,6 +11,7 @@ using VGNOrb.Avalonia.ViewModels;
 using VGNOrb.Core.Configuration;
 using VGNOrb.Core.Devices;
 using VGNOrb.Core.Devices.Mock;
+using VGNOrb.Devices.Hecate;
 using VGNOrb.Devices.Vgn;
 
 namespace VGNOrb.Avalonia;
@@ -59,7 +60,8 @@ public sealed class AppHost : IDisposable
                         new VgnKeyboardDiscoveryService(),
                         new VgnWsKeyboardDiscoveryService(),
                         new VgnYjxMouseDiscoveryService(),
-                        new VgnYjxKeyboardDiscoveryService()
+                        new VgnYjxKeyboardDiscoveryService(),
+                        new HecateDeviceDiscoveryService()
                     ],
                     mockDiscovery)
                 : mockDiscovery;

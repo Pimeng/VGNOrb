@@ -6,6 +6,9 @@ Guidance for agents and contributors working on VGN Orb.
 
 - `VGNOrb.Core` — device contracts, polling, settings and mocks. No UI framework references.
 - `VGNOrb.Devices.Vgn` — HidSharp adapters and the F1 SE / V98Pro V4 protocol parsers.
+- `VGNOrb.Devices.Hecate` — HidSharp adapters and the HECATE G3 MAX family battery
+  protocols (64-byte JL `D0 35 BB` and 17-byte vendor HIDUsb `08 04`), including the
+  model/connection catalog derived from the vendor device table.
 - `VGNOrb.Avalonia` — Avalonia 12 application, HUD, tray, hot corner and view models.
 - `VGNOrb.Core.Tests` — xUnit tests, including captured-frame protocol regressions.
 
@@ -97,6 +100,9 @@ The AOT zip is **not** a single-file executable: `VGNOrb.exe` must stay next to 
 - Add captured request/response frames as regression tests before changing a parser.
 - Never copy vendor firmware, vendor source code or private protocol implementations.
 - Unknown models or PIDs must be treated as unverified, not silently assumed compatible.
+  HECATE support is an explicit PID catalog; do not broaden it by vendor id alone.
+- HECATE protocol evidence, captured frames and the per-model catalog are documented
+  in `docs/hecate-hid-protocol.md`; keep the catalog and that page in sync.
 - A failed or sleeping device must not affect the other device's polling or UI.
 
 ## Native AOT
@@ -110,7 +116,7 @@ dotnet publish src/VGNOrb.Avalonia/VGNOrb.Avalonia.csproj -c Release -r win-x64 
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-HidSharp currently produces trim warnings; the warning suppression is intentional for this build. Re-test real mouse and keyboard connections after any AOT/toolchain change.
+HidSharp currently produces trim warnings; the warning suppression is intentional for this build. Re-test real HECATE headset, mouse and keyboard connections after any AOT/toolchain change.
 
 ## Fonts and licensing
 

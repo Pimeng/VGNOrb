@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\VGNOrb.Core\VGNOrb.Core.csproj" />
+    <ProjectReference Include="..\..\src\VGNOrb.Devices.Hecate\VGNOrb.Devices.Hecate.csproj" />
     <ProjectReference Include="..\..\src\VGNOrb.Devices.Vgn\VGNOrb.Devices.Vgn.csproj" />
   </ItemGroup>
 

@@ -14,6 +14,8 @@ namespace VGNOrb.Avalonia.ViewModels;
 /// </summary>
 public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
 {
+    private static readonly string[] HeadsetNameSuffixes = ["无线版", "底座版", "声卡版"];
+
     private readonly DevicePollingService _polling;
     private readonly Dispatcher _dispatcher;
     private readonly BatteryLevelCacheStore? _batteryLevelCache;
@@ -58,6 +60,7 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
     {
         DeviceKind.Mouse => "鼠标",
         DeviceKind.Keyboard => "键盘",
+        DeviceKind.Headset => "耳机",
         DeviceKind.Simulated => "模拟设备",
         _ => "设备"
     };
@@ -66,6 +69,7 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
     {
         DeviceKind.Mouse => "Identify: Mouse",
         DeviceKind.Keyboard => "Identify: Keyboard",
+        DeviceKind.Headset => "Identify: Headset",
         DeviceKind.Simulated => "Identify: Simulated",
         _ => "Identify: Device"
     };
@@ -330,6 +334,13 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
     // level per device. BatteryLevelSmoother reproduces that behavior here.
     private int SmoothBatteryLevel(BatteryStatus battery)
     {
+        // HECATE headsets report a finished percentage instead of a voltage, so the
+        // VGN HUB voltage/ramp/persistence model would only delay and distort it.
+        if (!Descriptor.VgnBatterySmoothing)
+        {
+            return Math.Clamp(battery.Percentage, 0, 100);
+        }
+
         if (_batterySmoother is null)
         {
             BatteryLevelSnapshot? persisted = null;
@@ -424,6 +435,22 @@ public partial class DeviceTileViewModel : ObservableObject, IAsyncDisposable
             return descriptor.DisplayName.Contains("TIMI", StringComparison.OrdinalIgnoreCase)
                 ? "VGN V98Pro V4 TIMI"
                 : "VGN V98Pro V4";
+        }
+
+        if (descriptor.Kind == DeviceKind.Headset)
+        {
+            // The HUD name field is 190 px wide at 26 px; drop the vendor suffix
+            // ("无线版" / "底座版" / "声卡版") so the model name is not truncated.
+            var name = descriptor.DisplayName.Trim();
+            foreach (var suffix in HeadsetNameSuffixes)
+            {
+                if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return name[..^suffix.Length].TrimEnd();
+                }
+            }
+
+            return name;
         }
 
         return descriptor.DisplayName;

@@ -59,6 +59,8 @@ public sealed class TrayMenuWindow : Window
         "M8,2 C5.6,2 4,3.6 4,6 L4,10 C4,12.4 5.8,14 8,14 C10.2,14 12,12.4 12,10 L12,6 C12,3.6 10.4,2 8,2 Z M8,4.6 L8,7.2");
     private static readonly Geometry KeyboardIconGeometry = Geometry.Parse(
         "M2,4.5 C2,3.9 2.4,3.5 3,3.5 L13,3.5 C13.6,3.5 14,3.9 14,4.5 L14,11.5 C14,12.1 13.6,12.5 13,12.5 L3,12.5 C2.4,12.5 2,12.1 2,11.5 Z M4.5,6.5 L5.5,6.5 M7.5,6.5 L8.5,6.5 M10.5,6.5 L11.5,6.5 M5,9.5 L11,9.5");
+    private static readonly Geometry HeadsetIconGeometry = Geometry.Parse(
+        "M3.2,9.4 L3.2,8 A4.8,4.8 0 0 1 12.8,8 L12.8,9.4 M2.8,9.2 L5.6,9.2 C5.9,9.2 6.2,9.5 6.2,9.8 L6.2,11.8 C6.2,12.1 5.9,12.4 5.6,12.4 L2.8,12.4 Z M10.4,9.2 L13.2,9.2 C13.5,9.2 13.8,9.5 13.8,9.8 L13.8,12.4 L10.4,12.4 Z");
     private static readonly Geometry DeviceIconGeometry = Geometry.Parse(
         "M3,3.5 L13,3.5 C13.6,3.5 14,3.9 14,4.5 L14,11.5 C14,12.1 13.6,12.5 13,12.5 L3,12.5 C2.4,12.5 2,12.1 2,11.5 L2,4.5 C2,3.9 2.4,3.5 3,3.5 Z");
     private static readonly Geometry RefreshIconGeometry = Geometry.Parse(
@@ -337,6 +339,7 @@ public sealed class TrayMenuWindow : Window
         {
             DeviceKind.Mouse => MouseIconGeometry,
             DeviceKind.Keyboard => KeyboardIconGeometry,
+            DeviceKind.Headset => HeadsetIconGeometry,
             _ => DeviceIconGeometry
         };
 
@@ -784,6 +787,11 @@ public sealed class TrayMenuWindow : Window
         if (trimmed.StartsWith("VGN ", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 4)
         {
             return trimmed[4..].TrimStart();
+        }
+
+        if (trimmed.StartsWith("HECATE ", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 7)
+        {
+            return trimmed[7..].TrimStart();
         }
 
         return trimmed;

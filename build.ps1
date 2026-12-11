@@ -88,7 +88,7 @@ function New-ReleaseArchive {
         }
 
     Copy-Item -LiteralPath 'README.md','LICENSE','THIRD-PARTY-NOTICES.md' -Destination $stage -Force
-    Copy-Item -LiteralPath 'docs/vgn-hid-protocol.md' -Destination (Join-Path $stage 'docs') -Force
+    Copy-Item -LiteralPath 'docs/vgn-hid-protocol.md','docs/hecate-hid-protocol.md' -Destination (Join-Path $stage 'docs') -Force
 
     # Prefer Bandizip when available; fall back to Compress-Archive otherwise.
     $bandizip = Get-Command bz -ErrorAction SilentlyContinue

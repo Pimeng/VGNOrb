@@ -60,6 +60,9 @@ dlldata.c
 # Benchmark Results
 BenchmarkDotNet.Artifacts/
 
+# Local reverse-engineering handoff and scratch harnesses
+temp/
+
 # .NET
 project.lock.json
 project.fragment.lock.json

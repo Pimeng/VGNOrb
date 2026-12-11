@@ -5,8 +5,8 @@
 <h1 align="center">VGN Orb</h1>
 
 <p align="center">
-  A lightweight Windows tray HUD for VGN mice and keyboards.<br>
-  轻量、只读、不打扰的 VGN 设备电量悬浮窗。
+  A lightweight Windows tray HUD for VGN mice, keyboards and HECATE headsets.<br>
+  轻量、只读、不打扰的鼠标 / 键盘 / 耳机电量悬浮窗。
 </p>
 
 <p align="center">
@@ -14,14 +14,14 @@
   <img alt="Avalonia 12" src="https://img.shields.io/badge/Avalonia-12-8B44AC">
   <img alt="Windows 10 | 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/Tests-76%20passing-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/Tests-129%20passing-brightgreen">
 </p>
 
-VGN Orb 是一个常驻系统托盘的 Windows 小工具。鼠标移动到屏幕角落的热区时，它会弹出一块 Dynamic Island 风格的设备卡片，显示 VGN 鼠标/键盘的电量和连接状态；移开后自动收回。
+VGN Orb 是一个常驻系统托盘的 Windows 小工具。鼠标移动到屏幕角落的热区时，它会弹出一块 Dynamic Island 风格的设备卡片，显示 VGN 鼠标/键盘、HECATE 耳机的电量和连接状态；移开后自动收回。
 
 它直接通过 HID 读取设备数据，不需要安装厂商驱动，也不会修改设备配置。
 
-> 非 VGN 官方项目。协议来自公开网页驱动行为的逆向整理；仓库不包含厂商固件或厂商代码。
+> 非 VGN / 漫步者官方项目。协议来自公开网页驱动与厂商控制面板行为的逆向整理；仓库不包含厂商固件或厂商代码。
 
 [Features](#features) · [Screenshots](#screenshots) · [Supported devices](#supported-devices) · [Getting started](#getting-started) · [Usage](#usage) · [Configuration](#configuration) · [Architecture](#architecture) · [Testing](#testing) · [License](#license)
 
@@ -35,7 +35,7 @@ VGN Orb 是一个常驻系统托盘的 Windows 小工具。鼠标移动到屏幕
 - **Single / dual device cards**：单设备 300 × 100，双设备 300 × 200，最多显示 2 台。
 - **Dynamic Island-style motion**：小胶囊弹性展开成卡片，内容延迟淡入；收回时反向收起。
 - **Click-through overlay**：HUD 和热区都点击穿透，不抢焦点、不挡操作。
-- **Real HID battery reads**：基于 HidSharp 直接读取鼠标和键盘 HID 报告。
+- **Real HID battery reads**：基于 HidSharp 直接读取鼠标、键盘和 HECATE 耳机的 HID 报告。
 - **Independent polling**：每台设备有独立连接和轮询生命周期，一台离线不影响另一台。
 - **Tray controls**：刷新全部、重新发现、断开全部、HUD 位置、始终置顶和退出。
 - **Mock fallback**：没有真实设备时自动使用模拟设备，方便开发和预览。
@@ -68,19 +68,23 @@ VGN Orb 是一个常驻系统托盘的 Windows 小工具。鼠标移动到屏幕
 | VGN DragonFly F1 SE | 0x3554 / 0xFB50 | 2.4G 接收器 | 100% |
 | VGN V98Pro V4 8K | 0x391D / 0x200B | USB 有线 | 100%、充电中、FW 23.2.0 |
 | VGN V98Pro V4 8K | 0x391D / 0x2A03 | 2.4G 接收器 | 99% |
+| HECATE G3 MAX 无线版 | 0x35BB / 0xA226 | 2.4G 接收器 | 100%、充电中 |
 
 已加入但未在本机做实物验证的兼容映射：
 
 - F1 SE 备用有线 PID：0x3554:0xF511
 - V98Pro V4 TIMI / 接收器 PID：0x391D:0x201C、0x391D:0x2A0A
+- HECATE 家族其余 31 条连接方式：G3 MAX 底座版、G5 MAX / G5 MAX 底座版 / v2、GX03 ULTRA、GX05 大师版、G3 / G3M / G5M 系列、V3 / V5 MAX 底座版等
 
-协议帧、校验算法和抓包回归见 [docs/vgn-hid-protocol.md](docs/vgn-hid-protocol.md)。
+HECATE 家族由官方控制面板设备表映射 PID、连接方式和命令集合。除了 G3 MAX 无线版，其余机型尚未逐机型实物验证；家族中 `hid_usb` 机型使用 17 字节 `08 04` 报文，`thx` / `c_media` / `cm_xear` 及未标注机型则按 HID 报告长度自动选择 64 字节 `D0 35 BB` 或 17 字节报文。
+
+协议帧、校验算法和抓包回归见 [docs/vgn-hid-protocol.md](docs/vgn-hid-protocol.md) 和 [docs/hecate-hid-protocol.md](docs/hecate-hid-protocol.md)。
 
 ## Requirements
 
 - Windows 10/11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)（仅从源码构建时需要）
-- 支持的 VGN HID 设备；没有时自动回退模拟设备
+- 支持的 VGN / HECATE HID 设备；没有时自动回退模拟设备
 
 ## Getting started
 
@@ -181,6 +185,11 @@ HUD 本身点击穿透；设备操作从托盘菜单完成。
     │  │  ├─ VgnJmProtocol.cs          # F1 SE 鼠标协议
     │  │  ├─ VgnKeyboardProtocol.cs    # V98Pro V4 键盘协议
     │  │  └─ Vgn*Device*.cs
+    │  ├─ VGNOrb.Devices.Hecate/       # HidSharp + HECATE 耳机适配器
+    │  │  ├─ HecateDeviceCatalog.cs    # 支持电量的 HECATE 机型 / 连接方式表
+    │  │  ├─ HecateJlProtocol.cs       # 64 字节 D0 35 BB 报文
+    │  │  ├─ HecateHidUsbProtocol.cs   # 17 字节 08 04 报文
+    │  │  └─ HecateHidDevice.cs / HecateDeviceDiscoveryService.cs
     │  └─ VGNOrb.Avalonia/             # Avalonia 12 组合根
     │     ├─ App.cs / AppHost.cs       # 生命周期、配置和自动连接
     │     ├─ ViewModels/
@@ -201,7 +210,7 @@ HUD 本身点击穿透；设备操作从托盘菜单完成。
 
 工作流：
 
-1. 两个发现源（鼠标 / 键盘）收集受支持设备。
+1. 三个发现源（HECATE 耳机 / 鼠标 / 键盘）收集受支持设备。
 2. 按设备 ID 去重，最多保留 2 台。
 3. 每台设备拥有独立的 DevicePollingService。
 4. 设备状态推送到 DeviceTileViewModel，由 OrbViewModel 汇总。
@@ -237,10 +246,11 @@ Avalonia 版本支持 Native AOT，发布命令：
 
     dotnet test tests/VGNOrb.Core.Tests/VGNOrb.Core.Tests.csproj -c Release
 
-当前 **76** 个测试，覆盖：
+当前 **129** 个测试，覆盖：
 
 - F1 SE 鼠标真机抓包：在线、电量、固件、校验和。
 - V98Pro V4 键盘真机抓包：电量、固件、校验和。
+- HECATE G3 MAX 真机抓包：64 字节电量请求 / 回包、充电位、无链路应答、0% 有效读数；17 字节报文、机型表与命令集合选择。
 - 模拟设备连接状态、取消连接、参数读写。
 - 轮询持续运行、异常隔离和停止。
 - 设备发现与异常端点。
@@ -250,7 +260,8 @@ Avalonia 版本支持 Native AOT，发布命令：
 
 - 最多同时展示 2 台设备。
 - 只实现读取；没有独立验证的设备写入能力。
-- 当前只验证了 F1 SE 和 V98Pro V4 的实机连接。
+- 当前只验证了 F1 SE、V98Pro V4 和 HECATE G3 MAX 无线版的实机连接。
+- HECATE 家族仅实现电量与充电状态读取；充电仓电量、TWS 双耳电量以及多数家族机型的命令集合映射尚未实物验证。
 - 不处理 Bootloader、固件升级或厂商私有配置格式。
 - 仅支持 Windows。
 - GeoSansLight 字体不随仓库分发，缺失时回退 Segoe UI。
@@ -279,7 +290,7 @@ MIT 许可只覆盖本项目的代码和文档，不覆盖 GeoSansLight 字体�
 
 本项目源代码与文档采用 **MIT License**，详见 [LICENSE](LICENSE)。第三方组件许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
-VGN Orb 是非官方项目，与 VGN 官方无关联。VGN 及相关产品名称归其各自所有者所有。仓库不包含厂商固件、厂商代码或厂商配置文件。
+VGN Orb 是非官方项目，与 VGN 官方、漫步者（HECATE）官方均无关联。VGN、HECATE 及相关产品名称归其各自所有者所有。仓库不包含厂商固件、厂商代码或厂商配置文件。
 
 ## Acknowledgements
 
